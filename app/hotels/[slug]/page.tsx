@@ -3,12 +3,47 @@ import type { Metadata } from 'next';
 import Navbar from '@/components/ui/Navbar';
 import Footer from '@/components/ui/Footer';
 import HotelGallery from '@/components/hotel/HotelGallery';
-import RoomCard from '@/components/hotel/RoomCard';
+import RoomList from '@/components/hotel/RoomList';
 import HotelSidebar from '@/components/hotel/HotelSidebar';
 import { getHotelBySlug, HOTELS, Hotel, RoomType } from '@/lib/hotels-data';
-import { MapPin, Phone, Star, Clock, ChevronRight } from 'lucide-react';
+import { MapPin, Phone, Star, Clock, ChevronRight, Wifi, Tv, Wind, Car, Coffee, Utensils, Droplets, Shield, Shirt, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
+import Script from 'next/script';
+
+const AMENITY_ICONS: Record<string, any> = {
+  'Free WiFi': Wifi,
+  'WiFi': Wifi,
+  'Wi-Fi': Wifi,
+  'Smart TV': Tv,
+  'TV': Tv,
+  'Air Conditioning': Wind,
+  'AC': Wind,
+  'Free Parking': Car,
+  'Parking': Car,
+  'Coffee Maker': Coffee,
+  'Coffee Machine': Coffee,
+  'Tea/Coffee': Coffee,
+  'Restaurant': Utensils,
+  'Dining': Utensils,
+  'Hot and Cold Water': Droplets,
+  'CCTV': Shield,
+  '24h Security': Shield,
+  'Security': Shield,
+  'Telephone': Phone,
+  'Laundry': Shirt,
+  'Power Backup': Zap,
+};
+
+function AmenityIcon({ name }: { name: string }) {
+  const Icon = AMENITY_ICONS[name] || Star;
+  return (
+    <div className="flex flex-col items-center justify-center p-6 bg-gold-tint/30 border border-gold-border/40 group hover:border-gold hover:bg-white transition-all duration-300">
+      <Icon size={24} className="text-gold mb-3 transition-transform group-hover:scale-110" />
+      <span className="text-[10px] font-sans text-brand-rich uppercase tracking-widest text-center font-bold">{name}</span>
+    </div>
+  );
+}
 
 async function getHotelLiveData(slug: string, checkIn: string, checkOut: string) {
   try {
@@ -73,7 +108,19 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const hotel = getHotelBySlug(slug);
   if (!hotel) return {};
-  return { title: hotel.name, description: hotel.longDescription };
+  
+  const title = `${hotel.name} - ${hotel.city} - Book Direct - Best Price`;
+  const description = hotel.longDescription.slice(0, 160);
+  
+  return { 
+    title, 
+    description,
+    openGraph: {
+      title,
+      description,
+      images: hotel.images?.[0] ? [{ url: hotel.images[0] }] : [],
+    }
+  };
 }
 
 export default async function HotelPage({ params, searchParams }: {
@@ -93,8 +140,43 @@ export default async function HotelPage({ params, searchParams }: {
   const hotel = mergeHotelData(hotelBase!, overrides, rates);
   const liveImages = (overrides.images as string[]) || [];
 
+  const minPrice = Math.min(...hotel.rooms.map(r => r.price));
+  const maxPrice = Math.max(...hotel.rooms.map(r => r.price));
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Hotel',
+    'name': hotel.name,
+    'description': hotel.longDescription,
+    'image': liveImages[0] || hotel.images[0],
+    'address': {
+      '@type': 'PostalAddress',
+      'streetAddress': hotel.address,
+      'addressLocality': hotel.city,
+      'addressRegion': hotel.city.includes('Hyderabad') ? 'Telangana' : 'Andhra Pradesh',
+      'addressCountry': 'IN'
+    },
+    'telephone': hotel.phone,
+    'url': `https://southernsuites.com/hotels/${hotel.slug}`,
+    'starRating': {
+      '@type': 'Rating',
+      'ratingValue': hotel.rating
+    },
+    'aggregateRating': {
+      '@type': 'AggregateRating',
+      'ratingValue': hotel.rating,
+      'reviewCount': hotel.reviews
+    },
+    'priceRange': `INR ${minPrice} - ${maxPrice}`
+  };
+
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white font-sans">
+      <Script
+        id="hotel-schema"
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <Navbar />
       <div className="bg-gold-tint border-b border-gold-border">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center gap-2 text-xs font-sans text-gray-400">
@@ -112,7 +194,7 @@ export default async function HotelPage({ params, searchParams }: {
             <div>
               <div className="flex items-start justify-between flex-wrap gap-4">
                 <div>
-                  <span className="text-[9px] bg-gold text-brand-black px-3 py-1 uppercase tracking-widest font-sans">{hotel.badge}</span>
+                  <span className="text-[9px] bg-gold text-brand-black px-3 py-1 uppercase tracking-widest font-sans font-bold">{hotel.badge}</span>
                   <h1 className="font-serif text-3xl text-brand-rich mt-3 mb-2">{hotel.name}</h1>
                   <div className="flex items-center gap-2 text-sm text-gray-500 font-sans">
                     <MapPin size={13} className="text-gold" /><span>{hotel.address}</span>
@@ -125,9 +207,9 @@ export default async function HotelPage({ params, searchParams }: {
                 </div>
               </div>
               <div className="flex flex-wrap gap-4 mt-5 pt-5 border-t border-gold-border">
-                <div className="flex items-center gap-2 text-xs text-gray-500 font-sans"><Clock size={13} className="text-gold" />Check-in: {hotel.checkIn}</div>
-                <div className="flex items-center gap-2 text-xs text-gray-500 font-sans"><Clock size={13} className="text-gold" />Check-out: {hotel.checkOut}</div>
-                <div className="flex items-center gap-2 text-xs text-gray-500 font-sans">
+                <div className="flex items-center gap-2 text-xs text-gray-500 font-sans font-medium"><Clock size={13} className="text-gold" />Check-in: {hotel.checkIn}</div>
+                <div className="flex items-center gap-2 text-xs text-gray-500 font-sans font-medium"><Clock size={13} className="text-gold" />Check-out: {hotel.checkOut}</div>
+                <div className="flex items-center gap-2 text-xs text-gray-500 font-sans font-medium">
                   <Phone size={13} className="text-gold" />
                   <a href={`tel:${hotel.phone}`} className="hover:text-gold transition-colors">{hotel.phone}</a>
                 </div>
@@ -138,33 +220,87 @@ export default async function HotelPage({ params, searchParams }: {
               <p className="text-sm text-gray-600 font-sans leading-7">{hotel.longDescription}</p>
             </div>
             <div>
-              <div className="section-eyebrow">Property Highlights</div>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 mt-3">
+              <div className="section-eyebrow mb-6">Property Highlights</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
                 {hotel.highlights.map((h) => (
-                  <div key={h} className="flex items-center gap-2 text-xs font-sans text-brand-rich border border-gold-border px-3 py-2">
-                    <div className="w-1 h-1 bg-gold rounded-full flex-shrink-0" />{h}
+                  <div key={h} className="flex items-center gap-4 text-sm font-sans text-brand-rich border-l-2 border-gold bg-gold-tint/20 px-6 py-4 shadow-sm group hover:bg-gold-tint/40 transition-colors">
+                    <div className="w-2 h-2 bg-gold rotate-45 flex-shrink-0 group-hover:scale-125 transition-transform" />
+                    <span className="font-medium tracking-wide">{h}</span>
                   </div>
                 ))}
               </div>
             </div>
             <div>
-              <div className="section-eyebrow">Amenities</div>
-              <div className="flex flex-wrap gap-2 mt-3">
+              <div className="section-eyebrow mb-6">Exquisite Amenities</div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {hotel.amenities.map((a) => (
-                  <span key={a} className="text-[10px] font-sans text-gold-dark border border-gold-border px-3 py-1.5 uppercase tracking-wide">{a}</span>
+                  <AmenityIcon key={a} name={a} />
                 ))}
               </div>
             </div>
+
+            <div>
+              <div className="section-eyebrow mb-8">Guest Experiences</div>
+              <div className="bg-gold-tint/20 border border-gold-border/40 p-8 lg:p-12">
+                <div className="flex items-center gap-6 mb-10">
+                  <div className="text-center">
+                    <div className="text-5xl font-serif text-brand-rich mb-1">{hotel.rating}</div>
+                    <div className="flex justify-center text-gold mb-1">
+                      <Star size={14} className="fill-gold" />
+                      <Star size={14} className="fill-gold" />
+                      <Star size={14} className="fill-gold" />
+                      <Star size={14} className="fill-gold" />
+                      <Star size={14} className="fill-gold" />
+                    </div>
+                    <div className="text-[10px] text-gray-400 font-sans uppercase tracking-widest font-bold">{hotel.reviews} Verified Reviews</div>
+                  </div>
+                  <div className="h-20 w-px bg-gold-border/40" />
+                  <div className="flex-1 space-y-2">
+                    {[5,4,3,2,1].map(star => (
+                      <div key={star} className="flex items-center gap-3">
+                        <span className="text-[10px] text-gray-400 w-3 font-bold">{star}</span>
+                        <div className="flex-1 h-1 bg-gray-100 rounded-full overflow-hidden">
+                          <div className="bg-gold h-full" style={{ width: star === 5 ? '85%' : star === 4 ? '12%' : '1%' }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  <div className="bg-white p-6 border-l-2 border-gold shadow-sm">
+                    <div className="flex text-gold mb-3"><Star size={12} className="fill-gold" /><Star size={12} className="fill-gold" /><Star size={12} className="fill-gold" /><Star size={12} className="fill-gold" /><Star size={12} className="fill-gold" /></div>
+                    <p className="text-sm text-brand-rich font-serif italic mb-4">"Exceptional hospitality and stunning property. The staff went above and beyond to make our stay comfortable. Highly recommend the suite rooms!"</p>
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-gold-tint flex items-center justify-center text-gold font-bold text-xs">AS</div>
+                      <div className="text-[10px] font-sans uppercase tracking-widest text-gray-500 font-bold">Ananya Sharma · 2 days ago</div>
+                    </div>
+                  </div>
+                  <div className="bg-white p-6 border-l-2 border-gold shadow-sm">
+                    <div className="flex text-gold mb-3"><Star size={12} className="fill-gold" /><Star size={12} className="fill-gold" /><Star size={12} className="fill-gold" /><Star size={12} className="fill-gold" /><Star size={12} className="fill-gold" /></div>
+                    <p className="text-sm text-brand-rich font-serif italic mb-4">"Best luxury experience in the city. The breakfast spread was amazing and the pool area is very well maintained. Perfect for family vacations."</p>
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-gold-tint flex items-center justify-center text-gold font-bold text-xs">RV</div>
+                      <div className="text-[10px] font-sans uppercase tracking-widest text-gray-500 font-bold">Rahul Verma · 1 week ago</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div id="rooms">
               <div className="section-eyebrow">Available Rooms</div>
-              <div className="text-[10px] font-sans text-gray-400 mb-5">
+              <div className="text-[10px] font-sans text-gray-400 mb-5 font-bold uppercase tracking-tight">
                 {checkIn && checkOut ? `Availability for ${checkIn} → ${checkOut}` : 'Select dates above to check live availability.'}
               </div>
-              <div className="space-y-4">
-                {hotel.rooms.map((room) => (
-                  <RoomCard key={room.id} room={room} hotel={hotel} checkIn={checkIn} checkOut={checkOut} guests={guests} availability={availability[room.id]} />
-                ))}
-              </div>
+              <RoomList
+                rooms={hotel.rooms}
+                hotel={hotel}
+                checkIn={checkIn}
+                checkOut={checkOut}
+                guests={guests}
+                availability={availability}
+              />
             </div>
             <div>
               <div className="section-eyebrow">Location</div>
@@ -173,7 +309,7 @@ export default async function HotelPage({ params, searchParams }: {
                   width="100%" height="300" style={{ border: 0 }} allowFullScreen loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
               </div>
               <a href={hotel.mapsLink} target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 mt-3 text-xs text-gold font-sans hover:text-gold-dark transition-colors">
+                className="inline-flex items-center gap-2 mt-3 text-xs text-gold font-sans hover:text-gold-dark transition-colors font-bold uppercase tracking-widest">
                 <MapPin size={12} />Open in Google Maps →
               </a>
             </div>

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { Save, Eye, EyeOff } from 'lucide-react';
 
@@ -14,7 +14,26 @@ export default function AdminSettings() {
     hero_video: 'hero-video.mp4',
     tagline: 'Where Every Stay Feels Distinctly Southern',
     founded_year: '2021',
+    announcement_text: '',
+    announcement_active: 'false',
   });
+
+  useEffect(() => {
+    async function fetchSettings() {
+      try {
+        const res = await fetch('/api/admin/settings');
+        if (res.ok) {
+          const data = await res.json();
+          if (Object.keys(data).length > 0) {
+            setSettings(prev => ({ ...prev, ...data }));
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch settings:', err);
+      }
+    }
+    fetchSettings();
+  }, []);
 
   function handleChange(key: string, value: string) {
     setSettings({ ...settings, [key]: value });
@@ -95,6 +114,19 @@ export default function AdminSettings() {
 
       <Section title="Email Notifications">
         <Field label="From Email Address" name="email_from" placeholder="bookings@southernsuites.com" hint="Booking confirmations will be sent from this address via Resend" />
+      </Section>
+
+      <Section title="Announcement Banner">
+        <Field label="Banner Message" name="announcement_text" placeholder="Special Offer: 20% off on all suites this weekend!" />
+        <div className="flex items-center gap-3">
+          <label className="text-[9px] text-gold-dark uppercase tracking-widest font-sans font-bold">Enable Banner</label>
+          <input 
+            type="checkbox" 
+            checked={settings.announcement_active === 'true'} 
+            onChange={e => handleChange('announcement_active', e.target.checked ? 'true' : 'false')}
+            className="w-4 h-4 accent-gold"
+          />
+        </div>
       </Section>
 
       <Section title="Website Content">

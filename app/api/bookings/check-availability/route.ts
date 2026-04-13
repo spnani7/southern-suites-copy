@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     // Get inventory
     const { data: inventory } = await supabaseAdmin
       .from('room_inventory')
-      .select('room_id, total_rooms')
+      .select('room_id, total_rooms, is_active')
       .eq('hotel_slug', hotelSlug);
 
     // Get booked rooms for overlapping dates
@@ -34,7 +34,9 @@ export async function GET(req: NextRequest) {
 
     // Calculate available rooms
     const availability: Record<string, { total: number; booked: number; available: number }> = {};
-    inventory?.forEach((inv: { room_id: string; total_rooms: number }) => {
+    inventory?.forEach((inv: { room_id: string; total_rooms: number; is_active: boolean }) => {
+      if (inv.is_active === false) return; // Skip inactive rooms
+      
       const booked = bookedCount[inv.room_id] || 0;
       availability[inv.room_id] = {
         total: inv.total_rooms,

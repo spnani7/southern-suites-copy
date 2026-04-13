@@ -27,15 +27,15 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-brand-black flex items-center justify-center px-4">
+    <div className="min-h-screen bg-brand-black flex items-center justify-center px-4 font-sans">
       <div className="w-full max-w-sm">
         {/* Logo */}
         <div className="text-center mb-10">
           <div className="w-14 h-14 rounded-full border border-gold flex items-center justify-center mx-auto mb-4">
-            <span className="text-gold font-serif text-2xl italic">S</span>
+            <span className="text-gold text-2xl font-bold">S</span>
           </div>
-          <div className="text-gold font-serif text-lg tracking-widest">Southern Suites</div>
-          <div className="text-gold/40 text-[9px] tracking-widest uppercase font-sans mt-1">Admin Portal</div>
+          <div className="text-gold text-lg tracking-widest font-bold">Southern Suites</div>
+          <div className="text-gold/40 text-[9px] tracking-widest uppercase mt-1">Admin Portal</div>
         </div>
 
         <div className="bg-white/5 border border-white/10 p-8">

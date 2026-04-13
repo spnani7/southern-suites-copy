@@ -12,6 +12,7 @@ interface RoomOverride {
 interface HotelOverride {
   name?: string; phone?: string; description?: string; maps_link?: string;
   amenities?: string[]; highlights?: string[]; rooms?: RoomOverride[]; images?: string[];
+  is_active?: boolean;
 }
 
 export default function AdminHotels() {
@@ -44,6 +45,7 @@ export default function AdminHotels() {
       amenities: ov.amenities ?? hotel.amenities,
       highlights: ov.highlights ?? hotel.highlights,
       images: ov.images ?? [],
+      is_active: ov.is_active !== false,
       rooms: ov.rooms ?? hotel.rooms.map(r => ({
         id: r.id, name: r.name, price: r.price,
         originalPrice: r.originalPrice || r.price,
@@ -105,13 +107,25 @@ export default function AdminHotels() {
     setUploading({ ...uploading, [`${slug}-${roomId}`]: false });
   }
 
-  function deleteRoomImage(slug: string, hotelId: string, roomId: string, url: string) {
-    const rooms = [...getHotelData(hotelId, slug).rooms];
-    const idx = rooms.findIndex(r => r.id === roomId);
-    if (idx === -1) return;
-    rooms[idx] = { ...rooms[idx], images: (rooms[idx].images || []).filter(i => i !== url) };
-    setOverrides(prev => ({ ...prev, [slug]: { ...prev[slug], rooms } }));
-    toast.success('Image removed');
+  async function deleteRoomImage(slug: string, hotelId: string, roomId: string, url: string) {
+    if (!confirm('Delete this room photo?')) return;
+    const res = await fetch('/api/admin/hotels/delete-image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hotelSlug: slug, imageUrl: url }),
+    });
+
+    if (res.ok) {
+      toast.success('Deleted');
+      const rooms = [...getHotelData(hotelId, slug).rooms];
+      const idx = rooms.findIndex(r => r.id === roomId);
+      if (idx !== -1) {
+        rooms[idx] = { ...rooms[idx], images: (rooms[idx].images || []).filter(i => i !== url) };
+        setOverrides(prev => ({ ...prev, [slug]: { ...prev[slug], rooms } }));
+      }
+    } else {
+      toast.error('Delete failed');
+    }
   }
 
   function updateField(slug: string, field: string, value: unknown) {
@@ -175,7 +189,19 @@ export default function AdminHotels() {
     updateField(slug, 'rooms', getHotelData(hotelId, slug).rooms.filter(r => r.id !== roomId));
   }
 
-  if (loading) return <div className="p-8 text-center text-xs text-gray-400 font-sans">Loading...</div>;
+  if (loading) return (
+    <div className="p-8 space-y-6">
+      <div className="space-y-2">
+        <div className="w-48 h-6 animate-shimmer" />
+        <div className="w-64 h-3 animate-shimmer" />
+      </div>
+      <div className="space-y-4">
+        {[1, 2, 3].map(i => (
+          <div key={i} className="h-16 w-full animate-shimmer" />
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <div className="p-8">
@@ -190,10 +216,23 @@ export default function AdminHotels() {
           const isExpanded = expanded === slug;
           const isEditing = editing[slug];
           return (
-            <div key={hotel.id} className="bg-white border border-gold-border">
+            <div key={hotel.id} className={`bg-white border border-gold-border ${!data.is_active ? 'opacity-60' : ''}`}>
               <div className="flex items-center justify-between px-5 py-4 bg-brand-black cursor-pointer" onClick={() => setExpanded(isExpanded ? null : slug)}>
-                <div className="text-gold font-serif text-sm">{data.name}</div>
+                <div className="flex items-center gap-4">
+                  <div className="text-gold font-serif text-sm">{data.name}</div>
+                  <span className={`text-[8px] font-sans px-1.5 py-0.5 uppercase tracking-widest font-bold border ${data.is_active ? 'text-green-600 border-green-200 bg-green-50' : 'text-gray-400 border-gray-200 bg-gray-50'}`}>
+                    {data.is_active ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
                 <div className="flex items-center gap-3" onClick={e => e.stopPropagation()}>
+                  <button 
+                    onClick={() => updateField(slug, 'is_active', !data.is_active)}
+                    className={`text-[9px] font-sans font-bold uppercase tracking-widest px-2 py-1 border transition-all ${
+                      data.is_active ? 'text-red-400 border-red-900/30 hover:bg-red-900/20' : 'text-green-600 border-green-900/30 hover:bg-green-900/20'
+                    }`}
+                  >
+                    {data.is_active ? 'Deactivate' : 'Activate'}
+                  </button>
                   <a href={`/hotels/${slug}`} target="_blank" rel="noopener noreferrer" className="text-[10px] text-gold/50 hover:text-gold font-sans flex items-center gap-1"><ExternalLink size={11} /> View</a>
                   {isEditing ? (
                     <div className="flex gap-1">

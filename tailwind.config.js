@@ -22,8 +22,8 @@ module.exports = {
         },
       },
       fontFamily: {
-        serif: ['Georgia', 'Times New Roman', 'serif'],
-        sans: ['Arial', 'Helvetica', 'sans-serif'],
+        serif: ['var(--font-playfair)', 'serif'],
+        sans: ['var(--font-inter)', 'sans-serif'],
       },
       letterSpacing: {
         widest2: '0.2em',

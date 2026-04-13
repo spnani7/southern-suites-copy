@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
 
 export async function POST(req: NextRequest) {
   const { amount, bookingId } = await req.json();
 
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  // Try to get keys from DB first
+  const { data: settings } = await supabaseAdmin
+    .from('site_settings')
+    .select('key, value')
+    .in('key', ['razorpay_key_id', 'razorpay_key_secret']);
+
+  const dbKeyId = settings?.find(s => s.key === 'razorpay_key_id')?.value;
+  const dbKeySecret = settings?.find(s => s.key === 'razorpay_key_secret')?.value;
+
+  const keyId = dbKeyId || process.env.RAZORPAY_KEY_ID;
+  const keySecret = dbKeySecret || process.env.RAZORPAY_KEY_SECRET;
 
   if (!keyId || !keySecret) {
     // Demo mode — return null orderId, frontend handles gracefully

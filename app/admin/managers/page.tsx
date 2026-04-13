@@ -6,11 +6,15 @@ import toast from 'react-hot-toast';
 
 export default function AdminManagers() {
   const [managers, setManagers] = useState<Record<string, unknown>[]>([]);
+  const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', password: '', hotel_slug: '', role: 'branch_manager' });
 
   useEffect(() => {
-    fetch('/api/admin/managers').then(r => r.json()).then(d => setManagers(Array.isArray(d) ? d : []));
+    fetch('/api/admin/managers')
+      .then(r => r.json())
+      .then(d => { setManagers(Array.isArray(d) ? d : []); setLoading(false); })
+      .catch(() => setLoading(false));
   }, []);
 
   async function addManager() {
@@ -31,10 +35,13 @@ export default function AdminManagers() {
     }
   }
 
-  async function deleteManager(id: string) {
-    if (!confirm('Delete this manager account?')) return;
-    await fetch(`/api/admin/managers?id=${id}`, { method: 'DELETE' });
-    setManagers(managers.filter(m => m.id !== id));
+  async function deleteManager(manager: any) {
+    const hotel = HOTELS.find(h => h.slug === manager.hotel_slug);
+    const hotelName = hotel?.name || manager.hotel_slug;
+    if (!confirm(`Are you sure you want to delete the manager account for "${manager.name}" assigned to "${hotelName}"?`)) return;
+    
+    await fetch(`/api/admin/managers?id=${manager.id}`, { method: 'DELETE' });
+    setManagers(managers.filter(m => m.id !== manager.id));
     toast.success('Manager removed');
   }
 
@@ -87,7 +94,22 @@ export default function AdminManagers() {
         <div className="px-5 py-4 border-b border-gold-border bg-brand-black">
           <div className="text-[9px] text-gold uppercase tracking-widest font-sans">Active Managers ({managers.length})</div>
         </div>
-        {managers.length === 0 ? (
+        {loading ? (
+          <div className="p-5 space-y-4">
+            {[1, 2, 3].map(i => (
+              <div key={i} className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 animate-shimmer" />
+                  <div className="space-y-2">
+                    <div className="w-24 h-3 animate-shimmer" />
+                    <div className="w-32 h-2 animate-shimmer" />
+                  </div>
+                </div>
+                <div className="w-20 h-4 animate-shimmer" />
+              </div>
+            ))}
+          </div>
+        ) : managers.length === 0 ? (
           <div className="p-10 text-center text-xs text-gray-400 font-sans">No branch managers yet. Add one above.</div>
         ) : (
           <div className="divide-y divide-gold-border">
@@ -112,7 +134,7 @@ export default function AdminManagers() {
                     <span className={`text-[9px] font-sans px-2 py-1 ${m.is_active ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
                       {m.is_active ? 'ACTIVE' : 'INACTIVE'}
                     </span>
-                    <button onClick={() => deleteManager(m.id as string)} className="text-red-400 hover:text-red-600 transition-colors">
+                    <button onClick={() => deleteManager(m)} className="text-red-400 hover:text-red-600 transition-colors">
                       <Trash2 size={14} />
                     </button>
                   </div>

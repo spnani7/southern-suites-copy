@@ -2,13 +2,13 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { HOTELS } from '@/lib/hotels-data';
-import { X, MapPin, Calendar, Users, ChevronRight } from 'lucide-react';
+import { X, MapPin, ChevronRight } from 'lucide-react';
+import DateRangePicker from './DateRangePicker';
 
 export default function BookNowPopup({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const today = new Date().toISOString().split('T')[0];
   const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
-  const [step, setStep] = useState<'hotel' | 'dates'>('hotel');
   const [selected, setSelected] = useState({ hotel: '', checkIn: today, checkOut: tomorrow, guests: '2' });
 
   useEffect(() => {
@@ -25,8 +25,7 @@ export default function BookNowPopup({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white w-full max-w-lg shadow-2xl">
-        {/* Header */}
+      <div className="relative bg-white w-full max-w-lg shadow-2xl overflow-visible font-sans">
         <div className="bg-brand-black px-6 py-4 flex items-center justify-between">
           <div>
             <div className="text-gold font-serif text-lg">Book Your Stay</div>
@@ -34,64 +33,49 @@ export default function BookNowPopup({ onClose }: { onClose: () => void }) {
           </div>
           <button onClick={onClose} className="text-white/40 hover:text-white transition-colors"><X size={18} /></button>
         </div>
-
-        <div className="p-6 space-y-4">
-          {/* Property Selection */}
+        <div className="p-6 space-y-6">
           <div>
-            <div className="text-[9px] text-gold-dark uppercase tracking-widest font-sans mb-2 flex items-center gap-1.5">
+            <div className="text-[9px] text-gold-dark uppercase tracking-widest font-bold mb-2 flex items-center gap-1.5">
               <MapPin size={10} /> Select Property
             </div>
-            <div className="grid grid-cols-1 gap-1 max-h-52 overflow-y-auto">
+            <div className="grid grid-cols-1 gap-1 max-h-40 overflow-y-auto">
               {HOTELS.map(hotel => (
                 <button key={hotel.id} onClick={() => setSelected({ ...selected, hotel: hotel.slug })}
-                  className={`text-left px-4 py-3 border transition-colors flex items-center justify-between ${selected.hotel === hotel.slug ? 'border-gold bg-gold-tint' : 'border-gold-border hover:border-gold'}`}>
+                  className={`text-left px-4 py-2.5 border transition-colors flex items-center justify-between ${selected.hotel === hotel.slug ? 'border-gold bg-gold-tint' : 'border-gold-border hover:border-gold'}`}>
                   <div>
-                    <div className={`text-xs font-sans font-medium ${selected.hotel === hotel.slug ? 'text-brand-rich' : 'text-gray-700'}`}>{hotel.name}</div>
-                    <div className="text-[10px] text-gray-400 font-sans mt-0.5">{hotel.city}, {hotel.state}</div>
+                    <div className={`text-xs font-medium ${selected.hotel === hotel.slug ? 'text-brand-rich' : 'text-gray-700'}`}>{hotel.name}</div>
+                    <div className="text-[9px] text-gray-400 font-sans mt-0.5">{hotel.city}</div>
                   </div>
                   {selected.hotel === hotel.slug && <ChevronRight size={13} className="text-gold flex-shrink-0" />}
                 </button>
               ))}
             </div>
           </div>
-
-          {/* Dates & Guests */}
-          <div className="grid grid-cols-3 gap-3">
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <div className="text-[9px] text-gold-dark uppercase tracking-widest font-sans mb-1.5 flex items-center gap-1"><Calendar size={9} /> Check-in</div>
-              <input type="date" value={selected.checkIn} min={today}
-                onChange={e => setSelected({ ...selected, checkIn: e.target.value })}
-                className="w-full border border-gold-border text-xs px-2 py-2 font-sans outline-none focus:border-gold" />
-              <div className="text-[9px] text-gray-400 font-sans mt-1">From 12:00 PM</div>
+              <div className="text-[9px] text-gold-dark uppercase tracking-widest font-bold mb-1.5">Dates</div>
+              <div className="w-full border border-gold-border p-3 min-h-[44px]">
+                <DateRangePicker 
+                  checkIn={selected.checkIn} 
+                  checkOut={selected.checkOut} 
+                  onRangeSelect={(start, end) => setSelected({ ...selected, checkIn: start, checkOut: end })}
+                />
+              </div>
             </div>
             <div>
-              <div className="text-[9px] text-gold-dark uppercase tracking-widest font-sans mb-1.5 flex items-center gap-1"><Calendar size={9} /> Check-out</div>
-              <input type="date" value={selected.checkOut} min={selected.checkIn || tomorrow}
-                onChange={e => setSelected({ ...selected, checkOut: e.target.value })}
-                className="w-full border border-gold-border text-xs px-2 py-2 font-sans outline-none focus:border-gold" />
-              <div className="text-[9px] text-gray-400 font-sans mt-1">Until 11:00 AM</div>
-            </div>
-            <div>
-              <div className="text-[9px] text-gold-dark uppercase tracking-widest font-sans mb-1.5 flex items-center gap-1"><Users size={9} /> Guests</div>
+              <div className="text-[9px] text-gold-dark uppercase tracking-widest font-bold mb-1.5">Guests</div>
               <select value={selected.guests} onChange={e => setSelected({ ...selected, guests: e.target.value })}
-                className="w-full border border-gold-border text-xs px-2 py-2 font-sans outline-none focus:border-gold">
+                className="w-full border border-gold-border text-sm p-3 font-medium outline-none focus:border-gold h-[44px] cursor-pointer appearance-none bg-transparent">
                 {[1,2,3,4,5,6].map(n => <option key={n} value={n}>{n} Guest{n > 1 ? 's' : ''}</option>)}
               </select>
-              <div className="text-[9px] text-gray-400 font-sans mt-1">1 Room</div>
             </div>
           </div>
 
-          {/* Book button */}
           <button onClick={handleBook} disabled={!selected.hotel}
-            className={`w-full py-4 text-xs tracking-widest uppercase font-sans transition-colors ${selected.hotel ? 'bg-gold text-brand-black hover:bg-gold-dark' : 'bg-gray-100 text-gray-400 cursor-not-allowed'}`}>
-            {selected.hotel ? `View Rooms & Book →` : 'Select a Property First'}
+            className={`w-full py-4 text-xs tracking-widest uppercase font-bold transition-all ${selected.hotel ? 'bg-gold text-brand-black hover:bg-brand-black hover:text-gold' : 'bg-gray-100 text-gray-400 cursor-not-allowed'}`}>
+            {selected.hotel ? 'Check Availability →' : 'Select a Property First'}
           </button>
-
-          <div className="flex justify-center gap-6 text-[10px] text-gray-400 font-sans">
-            <span>✓ Free Cancellation</span>
-            <span>✓ Best Price Direct</span>
-            <span>✓ Instant Confirmation</span>
-          </div>
         </div>
       </div>
     </div>

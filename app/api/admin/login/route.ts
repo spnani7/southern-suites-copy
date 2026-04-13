@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { createHash } from 'crypto';
+import { signSession } from '@/lib/auth';
 
 function hashPassword(password: string): string {
-  return createHash('sha256').update(password + process.env.ADMIN_SECRET_KEY).digest('hex');
+  return createHash('sha256').update(password + (process.env.ADMIN_SECRET_KEY || 'secret')).digest('hex');
 }
 
 export async function POST(req: NextRequest) {
@@ -15,7 +16,8 @@ export async function POST(req: NextRequest) {
     password === process.env.SUPER_ADMIN_PASSWORD
   ) {
     const response = NextResponse.json({ success: true, name: 'Super Admin', role: 'super_admin' });
-    response.cookies.set('admin_session', 'super_admin', { httpOnly: true, maxAge: 86400 * 7 });
+    const signed = signSession('super_admin');
+    response.cookies.set('admin_session', signed, { httpOnly: true, maxAge: 86400 * 7 });
     return response;
   }
 
@@ -30,7 +32,9 @@ export async function POST(req: NextRequest) {
 
     if (data && data.password_hash === hashPassword(password)) {
       const response = NextResponse.json({ success: true, name: data.name, role: data.role });
-      response.cookies.set('admin_session', data.id, { httpOnly: true, maxAge: 86400 * 7 });
+      const payload = `${data.role}:${data.id}:${data.hotel_slug || 'all'}`;
+      const signed = signSession(payload);
+      response.cookies.set('admin_session', signed, { httpOnly: true, maxAge: 86400 * 7 });
       return response;
     }
   } catch {

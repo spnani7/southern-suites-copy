@@ -1,12 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySession } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
+    const session = verifySession(req);
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const formData = await req.formData();
     const file = formData.get('file') as File;
     const hotelSlug = formData.get('hotelSlug') as string;
     const roomId = formData.get('roomId') as string;
+
+    if (session.role === 'manager' && session.hotel_slug !== hotelSlug) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     if (!file || !hotelSlug || !roomId) {
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 });

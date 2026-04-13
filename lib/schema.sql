@@ -62,6 +62,15 @@ create table if not exists site_settings (
   updated_at timestamptz default now()
 );
 
+-- ROOM IMAGES TABLE
+create table if not exists room_images (
+  id uuid default gen_random_uuid() primary key,
+  room_id text not null,
+  hotel_slug text not null,
+  image_url text not null,
+  created_at timestamptz default now()
+);
+
 -- Insert default site settings
 insert into site_settings (key, value) values
   ('razorpay_key_id', ''),
@@ -78,6 +87,15 @@ alter table bookings enable row level security;
 alter table admins enable row level security;
 alter table hotel_settings enable row level security;
 alter table site_settings enable row level security;
+alter table room_images enable row level security;
+
+-- Allow public to read room images
+create policy "Public read room images" on room_images
+  for select using (true);
+
+-- Allow service role full access to room images
+create policy "Service role manage room images" on room_images
+  for all using (auth.role() = 'service_role');
 
 -- Allow public to insert bookings (guest checkout)
 create policy "Anyone can create bookings" on bookings
@@ -109,3 +127,4 @@ create index if not exists bookings_booking_id_idx on bookings(booking_id);
 create index if not exists bookings_guest_email_idx on bookings(guest_email);
 create index if not exists bookings_check_in_idx on bookings(check_in);
 create index if not exists bookings_created_at_idx on bookings(created_at desc);
+create index if not exists room_images_room_id_idx on room_images(room_id);

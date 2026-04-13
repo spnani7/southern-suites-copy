@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { verifySession } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
+    const session = verifySession(req);
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { hotelSlug, imageUrl } = await req.json();
+
+    if (session.role === 'manager' && session.hotel_slug !== hotelSlug) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     // Extract file path from URL
     const urlParts = imageUrl.split('/hotel-images/');

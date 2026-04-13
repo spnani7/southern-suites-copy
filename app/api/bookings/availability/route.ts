@@ -18,7 +18,9 @@ export async function GET(req: NextRequest) {
 
     const { data } = await query;
 
-    return NextResponse.json({ availability: data || [] });
+    return NextResponse.json({ availability: data || [] }, {
+      headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=30' },
+    });
   } catch {
     return NextResponse.json({ availability: [] });
   }

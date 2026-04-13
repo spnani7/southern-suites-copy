@@ -34,10 +34,7 @@ export default function Footer() {
             <h4 className="text-[9px] text-gold tracking-widest uppercase font-sans mb-4">Quick Links</h4>
             <ul className="space-y-2 text-xs font-sans">
               <li><Link href="/" className="hover:text-gold transition-colors">Book a Room</Link></li>
-              <li><Link href="/#offers" className="hover:text-gold transition-colors">Special Offers</Link></li>
               <li><Link href="/#why-book" className="hover:text-gold transition-colors">Why Book Direct</Link></li>
-              <li><Link href="/#contact" className="hover:text-gold transition-colors">Contact Us</Link></li>
-              <li><Link href="/admin/login" className="hover:text-gold transition-colors">Admin Login</Link></li>
             </ul>
           </div>
 
@@ -67,7 +64,7 @@ export default function Footer() {
         </div>
 
         <div className="border-t border-white/5 pt-6 flex flex-col md:flex-row justify-between items-center gap-3">
-          <span className="text-[10px] font-sans tracking-wide">© 2024 Hotel Southern Suites. All rights reserved.</span>
+          <span className="text-[10px] font-sans tracking-wide">© {new Date().getFullYear()} Hotel Southern Suites. All rights reserved.</span>
           <div className="w-8 h-px bg-gold/30"></div>
           <span className="text-[10px] font-sans tracking-wide">Made with care in India</span>
         </div>

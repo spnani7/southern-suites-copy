@@ -1,7 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { formatCurrency, formatDate } from '@/lib/utils';
-import { Search, Download } from 'lucide-react';
+import { Search, Download, Check, X, CheckCircle, Plus } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { HOTELS } from '@/lib/hotels-data';
+import { calculateNights, calculateTaxes, generateBookingId } from '@/lib/utils';
 
 export default function AdminBookings() {
   const [bookings, setBookings] = useState<Record<string, unknown>[]>([]);
@@ -10,12 +13,49 @@ export default function AdminBookings() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [hotelFilter, setHotelFilter] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [showWalkIn, setShowWalkIn] = useState(false);
+  const PAGE_SIZE = 50;
 
-  useEffect(() => {
+  async function updateStatus(bookingId: string, newStatus: string) {
+    try {
+      const res = await fetch('/api/admin/bookings/update-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookingId, newStatus }),
+      });
+      if (res.ok) {
+        toast.success(`Booking ${newStatus}`);
+        setBookings(prev => prev.map(b => b.booking_id === bookingId ? { ...b, booking_status: newStatus } : b));
+      } else {
+        toast.error('Failed to update status');
+      }
+    } catch {
+      toast.error('Error updating status');
+    }
+  }
+
+  async function resendEmail(bookingId: string) {
+    try {
+      const res = await fetch('/api/admin/bookings/resend-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookingId }),
+      });
+      if (res.ok) toast.success('Confirmation email sent');
+      else toast.error('Failed to send email');
+    } catch { toast.error('Error sending email'); }
+  }
+
+  const fetchBookings = () => {
     fetch('/api/admin/bookings')
       .then(r => r.json())
       .then(data => { const d = Array.isArray(data) ? data : []; setBookings(d); setFiltered(d); setLoading(false); })
       .catch(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchBookings();
   }, []);
 
   useEffect(() => {
@@ -32,7 +72,11 @@ export default function AdminBookings() {
     if (statusFilter !== 'all') result = result.filter(b => b.booking_status === statusFilter);
     if (hotelFilter !== 'all') result = result.filter(b => b.hotel_slug === hotelFilter);
     setFiltered(result);
+    setCurrentPage(1);
   }, [search, statusFilter, hotelFilter, bookings]);
+
+  const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+  const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const hotels = [...new Set(bookings.map(b => b.hotel_slug as string))];
 
@@ -44,8 +88,10 @@ export default function AdminBookings() {
       b.nights, b.guests, b.total_amount, b.booking_status,
       b.payment_status, b.created_at,
     ]);
-    const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const csv = [headers, ...rows]
+      .map(r => r.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url;
     a.download = `bookings-${new Date().toISOString().split('T')[0]}.csv`; a.click();
@@ -58,9 +104,14 @@ export default function AdminBookings() {
           <h1 className="font-serif text-2xl text-brand-rich">All Bookings</h1>
           <p className="text-xs text-gray-500 font-sans mt-1">{filtered.length} bookings found</p>
         </div>
-        <button onClick={exportCSV} className="btn-black text-xs py-2.5 px-5 flex items-center gap-2">
-          <Download size={13} /> Export CSV
-        </button>
+        <div className="flex gap-3">
+          <button onClick={() => setShowWalkIn(true)} className="bg-gold text-brand-black text-xs py-2.5 px-5 flex items-center gap-2 font-sans font-bold uppercase tracking-widest shadow-lg hover:bg-white transition-all">
+            <Plus size={13} /> Add Walk-in
+          </button>
+          <button onClick={exportCSV} className="btn-black text-xs py-2.5 px-5 flex items-center gap-2 font-sans font-bold uppercase tracking-widest">
+            <Download size={13} /> Export CSV
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -103,16 +154,21 @@ export default function AdminBookings() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gold-border">
-              {filtered.map((b) => (
+              {paginated.map((b) => (
                 <tr key={b.id as string} className="hover:bg-gold-tint transition-colors">
                   <td className="px-4 py-3">
                     <div className="text-xs font-mono text-brand-rich">{b.booking_id as string}</div>
                     <div className="text-[9px] text-gray-400 font-sans mt-0.5">{formatDate(b.created_at as string)}</div>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="text-xs font-sans text-brand-rich">{b.guest_name as string}</div>
+                    <div className="text-xs font-sans text-brand-rich font-bold">{b.guest_name as string}</div>
                     <div className="text-[9px] text-gray-400 font-sans">{b.guest_phone as string}</div>
                     <div className="text-[9px] text-gray-400 font-sans">{b.guest_email as string}</div>
+                    {(b.special_requests as string) && (
+                      <div className="text-[9px] text-gold-dark italic mt-1 max-w-[150px] truncate" title={b.special_requests as string}>
+                        "{b.special_requests as string}"
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-xs font-sans text-brand-rich whitespace-nowrap">{b.hotel_name as string}</td>
                   <td className="px-4 py-3 text-xs font-sans text-gray-600">{b.room_name as string}</td>
@@ -138,15 +194,192 @@ export default function AdminBookings() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <a href={`/confirmation/${b.booking_id}`} target="_blank" className="text-[10px] text-gold hover:text-gold-dark font-sans">
-                      View →
-                    </a>
+                    <div className="flex items-center gap-3">
+                      <a href={`/confirmation/${b.booking_id}`} target="_blank" className="text-[10px] text-gold hover:text-gold-dark font-sans font-bold uppercase tracking-widest" title="View Details">
+                        View
+                      </a>
+                      <button onClick={() => resendEmail(b.booking_id as string)} className="text-[10px] text-gray-400 hover:text-gold font-sans font-bold uppercase tracking-widest" title="Resend Email">
+                        Resend
+                      </button>
+                      {b.booking_status === 'pending' && (
+                        <>
+                          <button onClick={() => updateStatus(b.booking_id as string, 'confirmed')} className="text-green-600 hover:text-green-700 p-1 bg-green-50 rounded" title="Confirm Booking">
+                            <Check size={14} />
+                          </button>
+                          <button onClick={() => updateStatus(b.booking_id as string, 'cancelled')} className="text-red-600 hover:text-red-700 p-1 bg-red-50 rounded" title="Cancel Booking">
+                            <X size={14} />
+                          </button>
+                        </>
+                      )}
+                      {b.booking_status === 'confirmed' && (
+                        <>
+                          <button onClick={() => updateStatus(b.booking_id as string, 'completed')} className="text-gold hover:text-gold-dark p-1 bg-gold/10 rounded" title="Complete Stay">
+                            <CheckCircle size={14} />
+                          </button>
+                          <button onClick={() => updateStatus(b.booking_id as string, 'cancelled')} className="text-red-600 hover:text-red-700 p-1 bg-red-50 rounded" title="Cancel Booking">
+                            <X size={14} />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
+      </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="mt-6 flex items-center justify-between">
+          <div className="text-xs text-gray-500 font-sans">
+            Showing {(currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length} bookings
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className={`px-4 py-2 text-[10px] font-sans tracking-widest uppercase transition-colors ${
+                currentPage === 1 ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-brand-black text-gold hover:bg-brand-rich'
+              }`}
+            >
+              Previous
+            </button>
+            <div className="flex items-center px-4 text-xs font-sans text-brand-rich">
+              Page {currentPage} of {totalPages}
+            </div>
+            <button
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className={`px-4 py-2 text-[10px] font-sans tracking-widest uppercase transition-colors ${
+                currentPage === totalPages ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-brand-black text-gold hover:bg-brand-rich'
+              }`}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showWalkIn && <WalkInModal onClose={() => { setShowWalkIn(false); fetchBookings(); }} />}
+    </div>
+  );
+}
+
+function WalkInModal({ onClose }: { onClose: () => void }) {
+  const [loading, setLoading] = useState(false);
+  const today = new Date().toISOString().split('T')[0];
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+
+  const [form, setForm] = useState({
+    hotelSlug: HOTELS[0].slug,
+    roomId: HOTELS[0].rooms[0].id,
+    guestName: '',
+    guestEmail: '',
+    guestPhone: '',
+    checkIn: today,
+    checkOut: tomorrow,
+    guests: '2',
+    special: '',
+  });
+
+  const selectedHotel = HOTELS.find(h => h.slug === form.hotelSlug)!;
+  const selectedRoom = selectedHotel.rooms.find(r => r.id === form.roomId) || selectedHotel.rooms[0];
+
+  const nights = calculateNights(new Date(form.checkIn), new Date(form.checkOut));
+  const subtotal = selectedRoom.price * nights;
+  const taxes = calculateTaxes(subtotal);
+  const total = subtotal + taxes;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.guestName || !form.guestPhone) { toast.error('Name and Phone are required'); return; }
+    if (nights < 1) { toast.error('Invalid dates'); return; }
+
+    setLoading(true);
+    const bookingId = generateBookingId();
+
+    try {
+      const res = await fetch('/api/bookings/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookingId, hotelId: selectedHotel.id, hotelName: selectedHotel.name, hotelSlug: selectedHotel.slug,
+          hotelPhone: selectedHotel.phone, roomId: selectedRoom.id, roomName: selectedRoom.name,
+          guestName: form.guestName, guestEmail: form.guestEmail, guestPhone: form.guestPhone,
+          checkIn: form.checkIn, checkOut: form.checkOut, nights,
+          guests: parseInt(form.guests), roomCount: 1, roomPrice: selectedRoom.price, taxes,
+          totalAmount: total, razorpayOrderId: 'MANUAL', razorpayPaymentId: 'WALK_IN',
+          specialRequests: form.special,
+        }),
+      });
+
+      if (res.ok) {
+        toast.success('Walk-in booking created');
+        onClose();
+      } else {
+        const err = await res.json();
+        toast.error(err.error || 'Failed to create booking');
+      }
+    } catch {
+      toast.error('Error creating booking');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 bg-brand-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+      <div className="bg-white w-full max-w-2xl shadow-2xl animate-slide-down">
+        <div className="p-6 border-b border-gold-border flex justify-between items-center bg-brand-black">
+          <h2 className="font-serif text-xl text-gold">Manual Walk-in Booking</h2>
+          <button onClick={onClose} className="text-gold/60 hover:text-gold"><X size={20} /></button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-8 grid grid-cols-2 gap-6">
+          <div className="col-span-2 md:col-span-1">
+            <label className="text-[10px] text-gold-dark uppercase tracking-widest font-bold block mb-2">Select Property</label>
+            <select value={form.hotelSlug} onChange={e => setForm({ ...form, hotelSlug: e.target.value, roomId: HOTELS.find(h => h.slug === e.target.value)!.rooms[0].id })} className="w-full border border-gold-border px-4 py-3 text-sm font-sans outline-none focus:border-gold">
+              {HOTELS.map(h => <option key={h.id} value={h.slug}>{h.name}</option>)}
+            </select>
+          </div>
+          <div className="col-span-2 md:col-span-1">
+            <label className="text-[10px] text-gold-dark uppercase tracking-widest font-bold block mb-2">Select Room Type</label>
+            <select value={form.roomId} onChange={e => setForm({ ...form, roomId: e.target.value })} className="w-full border border-gold-border px-4 py-3 text-sm font-sans outline-none focus:border-gold">
+              {selectedHotel.rooms.map(r => <option key={r.id} value={r.id}>{r.name} (₹{r.price})</option>)}
+            </select>
+          </div>
+          <div className="col-span-2 md:col-span-1">
+            <label className="text-[10px] text-gold-dark uppercase tracking-widest font-bold block mb-2">Guest Name</label>
+            <input value={form.guestName} onChange={e => setForm({ ...form, guestName: e.target.value })} className="w-full border border-gold-border px-4 py-3 text-sm font-sans outline-none focus:border-gold" required />
+          </div>
+          <div className="col-span-2 md:col-span-1">
+            <label className="text-[10px] text-gold-dark uppercase tracking-widest font-bold block mb-2">Guest Phone</label>
+            <input value={form.guestPhone} onChange={e => setForm({ ...form, guestPhone: e.target.value })} className="w-full border border-gold-border px-4 py-3 text-sm font-sans outline-none focus:border-gold" required />
+          </div>
+          <div className="col-span-2">
+            <label className="text-[10px] text-gold-dark uppercase tracking-widest font-bold block mb-2">Guest Email</label>
+            <input type="email" value={form.guestEmail} onChange={e => setForm({ ...form, guestEmail: e.target.value })} className="w-full border border-gold-border px-4 py-3 text-sm font-sans outline-none focus:border-gold" />
+          </div>
+          <div className="col-span-1">
+            <label className="text-[10px] text-gold-dark uppercase tracking-widest font-bold block mb-2">Check-in</label>
+            <input type="date" value={form.checkIn} onChange={e => setForm({ ...form, checkIn: e.target.value })} className="w-full border border-gold-border px-4 py-3 text-sm font-sans outline-none focus:border-gold" />
+          </div>
+          <div className="col-span-1">
+            <label className="text-[10px] text-gold-dark uppercase tracking-widest font-bold block mb-2">Check-out</label>
+            <input type="date" value={form.checkOut} onChange={e => setForm({ ...form, checkOut: e.target.value })} className="w-full border border-gold-border px-4 py-3 text-sm font-sans outline-none focus:border-gold" />
+          </div>
+          <div className="col-span-2 flex items-center justify-between bg-gold-tint p-4 border border-gold-border/30">
+            <div>
+              <div className="text-[10px] text-gray-500 uppercase tracking-widest font-bold">Total Stay Cost</div>
+              <div className="font-serif text-2xl text-brand-rich">{formatCurrency(total)}</div>
+              <div className="text-[9px] text-gray-400 font-sans">{nights} nights · Incl. GST</div>
+            </div>
+            <button type="submit" disabled={loading} className="bg-brand-black text-gold px-8 py-4 text-[10px] font-bold uppercase tracking-[0.2em] shadow-xl hover:bg-gold hover:text-brand-black transition-all disabled:opacity-50">
+              {loading ? 'Creating...' : 'Confirm Booking'}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

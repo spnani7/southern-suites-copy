@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { HOTELS } from '@/lib/hotels-data';
+import { HOTELS, Hotel, RoomType } from '@/lib/hotels-data';
 import { formatCurrency } from '@/lib/utils';
 import { Edit2, Check, X } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -16,15 +16,52 @@ interface RoomData {
 export default function AdminRooms() {
   const [editingRoom, setEditingRoom] = useState<string | null>(null);
   const [roomData, setRoomData] = useState<Record<string, RoomData>>({});
-  const [inventory, setInventory] = useState<Record<string, number>>({});
+  const [inventory, setInventory] = useState<Record<string, { total: number; isActive: boolean }>>({});
   const [loading, setLoading] = useState(true);
+  const [hotelsList, setHotelsList] = useState<Hotel[]>(HOTELS);
 
   useEffect(() => {
-    // Load inventory from Supabase
-    fetch('/api/admin/rooms/get-inventory')
-      .then(r => r.json())
-      .then(data => { if (data.inventory) setInventory(data.inventory); setLoading(false); })
-      .catch(() => setLoading(false));
+    async function loadData() {
+      try {
+        const [invRes, dynamicRes] = await Promise.all([
+          fetch('/api/admin/rooms/get-inventory').then(r => r.json()),
+          fetch('/api/admin/hotels/get-all').then(r => r.json()),
+        ]);
+
+        if (invRes.inventory) setInventory(invRes.inventory);
+
+        // Merge dynamic hotel settings with static HOTELS
+        const mergedHotels = HOTELS.map(hotel => {
+          const dynamicData = dynamicRes[hotel.slug];
+          if (!dynamicData || !dynamicData.rooms) return hotel;
+
+          const dynamicRooms: RoomType[] = dynamicData.rooms;
+          const mergedRooms = [...hotel.rooms];
+
+          dynamicRooms.forEach((dr: RoomType) => {
+            const idx = mergedRooms.findIndex(r => r.id === dr.id);
+            if (idx !== -1) {
+              mergedRooms[idx] = { ...mergedRooms[idx], ...dr };
+            } else {
+              mergedRooms.push(dr);
+            }
+          });
+
+          return {
+            ...hotel,
+            name: dynamicData.name || hotel.name,
+            rooms: mergedRooms,
+          };
+        });
+
+        setHotelsList(mergedHotels);
+        setLoading(false);
+      } catch (err) {
+        console.error(err);
+        setLoading(false);
+      }
+    }
+    loadData();
   }, []);
 
   function startEdit(room: { id: string; name: string; price: number; originalPrice?: number }) {
@@ -36,9 +73,23 @@ export default function AdminRooms() {
         name: room.name,
         price: prev[room.id]?.price ?? room.price,
         originalPrice: prev[room.id]?.originalPrice ?? (room.originalPrice || room.price),
-        totalRooms: inventory[room.id] ?? 1,
+        totalRooms: inventory[room.id]?.total ?? 1,
       }
     }));
+  }
+
+  async function toggleActive(roomId: string, hotelSlug: string, currentState: boolean) {
+    try {
+      const res = await fetch('/api/admin/rooms/update-inventory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId, hotelSlug, totalRooms: inventory[roomId]?.total ?? 1, isActive: !currentState }),
+      });
+      if (res.ok) {
+        toast.success(`Room ${!currentState ? 'Activated' : 'Deactivated'}`);
+        setInventory(prev => ({ ...prev, [roomId]: { ...prev[roomId], isActive: !currentState } }));
+      }
+    } catch { toast.error('Failed to toggle state'); }
   }
 
   async function saveRoom(roomId: string, hotelSlug: string) {
@@ -56,12 +107,12 @@ export default function AdminRooms() {
     const invRes = await fetch('/api/admin/rooms/update-inventory', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roomId, hotelSlug, totalRooms: data.totalRooms }),
+      body: JSON.stringify({ roomId, hotelSlug, totalRooms: data.totalRooms, isActive: inventory[roomId]?.isActive ?? true }),
     });
 
     if (priceRes.ok && invRes.ok) {
       toast.success('Room updated — live on website');
-      setInventory(prev => ({ ...prev, [roomId]: data.totalRooms }));
+      setInventory(prev => ({ ...prev, [roomId]: { ...prev[roomId], total: data.totalRooms } }));
       setEditingRoom(null);
     } else {
       toast.error('Failed to update');
@@ -72,7 +123,24 @@ export default function AdminRooms() {
     setRoomData(prev => ({ ...prev, [roomId]: { ...prev[roomId], [field]: value } }));
   }
 
-  if (loading) return <div className="p-8 text-center text-xs text-gray-400 font-sans">Loading...</div>;
+  if (loading) return (
+    <div className="p-8 space-y-8">
+      <div className="space-y-2">
+        <div className="w-48 h-6 animate-shimmer" />
+        <div className="w-80 h-3 animate-shimmer" />
+      </div>
+      {[1, 2].map(i => (
+        <div key={i} className="border border-gold-border">
+          <div className="h-12 w-full animate-shimmer" />
+          <div className="p-5 space-y-4">
+            {[1, 2].map(j => (
+              <div key={j} className="h-20 w-full animate-shimmer" />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="p-8">
@@ -82,7 +150,7 @@ export default function AdminRooms() {
       </div>
 
       <div className="space-y-6">
-        {HOTELS.map(hotel => (
+        {hotelsList.map(hotel => (
           <div key={hotel.id} className="bg-white border border-gold-border">
             <div className="flex items-center gap-3 px-5 py-4 border-b border-gold-border bg-brand-black">
               <div className="text-gold font-serif text-sm">{hotel.name}</div>
@@ -92,14 +160,21 @@ export default function AdminRooms() {
               {hotel.rooms.map(room => {
                 const isEditing = editingRoom === room.id;
                 const data = roomData[room.id];
-                const totalRooms = inventory[room.id] ?? 1;
+                const inv = inventory[room.id] || { total: 1, isActive: true };
+                const totalRooms = inv.total;
+                const isActive = inv.isActive;
                 const currentPrice = data?.price ?? room.price;
                 const currentOriginal = data?.originalPrice ?? (room.originalPrice || room.price);
                 return (
-                  <div key={room.id} className="px-5 py-4">
+                  <div key={room.id} className={`px-5 py-4 transition-opacity ${!isActive ? 'opacity-50' : ''}`}>
                     <div className="flex items-start justify-between flex-wrap gap-4">
                       <div className="flex-1">
-                        <div className="text-sm font-serif text-brand-rich mb-1">{room.name}</div>
+                        <div className="flex items-center gap-3 mb-1">
+                          <div className="text-sm font-serif text-brand-rich">{room.name}</div>
+                          <span className={`text-[8px] font-sans px-1.5 py-0.5 uppercase tracking-widest font-bold border ${isActive ? 'text-green-600 border-green-200 bg-green-50' : 'text-gray-400 border-gray-200 bg-gray-50'}`}>
+                            {isActive ? 'Active' : 'Inactive'}
+                          </span>
+                        </div>
                         <div className="flex flex-wrap gap-3 text-[10px] text-gray-400 font-sans mb-2">
                           <span>{room.size}</span><span>·</span>
                           <span>{room.beds}</span><span>·</span>
@@ -112,7 +187,17 @@ export default function AdminRooms() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-6">
+                        {!isEditing && (
+                          <button 
+                            onClick={() => toggleActive(room.id, hotel.slug, isActive)}
+                            className={`text-[9px] font-sans font-bold uppercase tracking-widest px-3 py-1.5 border transition-all ${
+                              isActive ? 'text-red-400 border-red-100 hover:bg-red-50' : 'text-green-600 border-green-100 hover:bg-green-50'
+                            }`}
+                          >
+                            {isActive ? 'Deactivate' : 'Activate'}
+                          </button>
+                        )}
                         {isEditing ? (
                           <div className="flex items-center gap-3 flex-wrap">
                             <div>

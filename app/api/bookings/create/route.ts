@@ -4,6 +4,34 @@ import { sendBookingConfirmationEmail } from '@/lib/email';
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
+  const roomCount = body.roomCount || 1;
+
+  // Double-booking check
+  if (body.checkIn && body.checkOut) {
+    const { data: inventory } = await supabaseAdmin
+      .from('room_inventory')
+      .select('total_rooms')
+      .eq('hotel_slug', body.hotelSlug)
+      .eq('room_id', body.roomId)
+      .single();
+
+    if (inventory) {
+      const { data: booked } = await supabaseAdmin
+        .from('room_availability')
+        .select('rooms_count')
+        .eq('hotel_slug', body.hotelSlug)
+        .eq('room_id', body.roomId)
+        .lt('check_in', body.checkOut)
+        .gt('check_out', body.checkIn);
+
+      const bookedCount = booked?.reduce((sum: number, b: { rooms_count: number }) => sum + (b.rooms_count || 1), 0) || 0;
+      const available = inventory.total_rooms - bookedCount;
+
+      if (available < roomCount) {
+        return NextResponse.json({ error: `Only ${available} room${available !== 1 ? 's' : ''} available for these dates` }, { status: 409 });
+      }
+    }
+  }
 
   const bookingData = {
     booking_id: body.bookingId,
@@ -30,23 +58,22 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    // Save booking
     const { error } = await supabaseAdmin.from('bookings').insert([bookingData]);
     if (error) {
       console.error('Supabase insert error:', error);
       return NextResponse.json({ error: 'Database error' }, { status: 500 });
     }
 
-    // Save room availability
+    // Save room availability with rooms_count
     await supabaseAdmin.from('room_availability').insert([{
       room_id: body.roomId,
       hotel_slug: body.hotelSlug,
       booking_id: body.bookingId,
       check_in: body.checkIn,
       check_out: body.checkOut,
+      rooms_count: roomCount,
     }]);
 
-    // Send confirmation email
     sendBookingConfirmationEmail({
       bookingId: body.bookingId,
       guestName: body.guestName,
